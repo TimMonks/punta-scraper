@@ -51,6 +51,9 @@ def create_app(config, digisnow_client, ha_publisher, credential_fetcher):
     app.config["HA_PUBLISHER"] = ha_publisher
     app.config["CREDENTIAL_FETCHER"] = credential_fetcher
 
+    from app.web.updates import Releases
+    app.config["RELEASES"] = Releases()
+
     from app.web.routes import bp
     app.register_blueprint(bp)
 

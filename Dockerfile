@@ -14,6 +14,15 @@ COPY app/ app/
 
 RUN mkdir -p app/data
 
+ARG APP_VERSION=dev
+ARG APP_REVISION=dev
+ENV APP_VERSION=${APP_VERSION}
+ENV APP_REVISION=${APP_REVISION}
+
+LABEL org.opencontainers.image.source="https://github.com/TimMonks/punta-scraper" \
+      org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${APP_REVISION}"
+
 EXPOSE 8099
 
 CMD ["python", "-m", "app.main"]

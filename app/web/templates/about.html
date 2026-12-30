@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}About - DigiSnow Scraper{% endblock %}
+{% block content %}
+<div class="about-page">
+    <div class="header-row">
+        <h1>About</h1>
+    </div>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    {% for category, message in messages %}
+    <div class="alert alert-{{ 'success' if category == 'success' else 'error' }}">{{ message }}</div>
+    {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+    <div class="card">
+        <h2>Running Version</h2>
+        <dl class="about-meta">
+            <dt>Version</dt>
+            <dd><code>{{ build_info.version }}</code></dd>
+            <dt>Revision</dt>
+            <dd><code title="{{ build_info.revision }}">{{ build_info.short_revision }}</code></dd>
+            <dt>Source</dt>
+            <dd><a href="{{ repo_url }}" target="_blank" rel="noopener noreferrer">{{ repo_url }}</a></dd>
+        </dl>
+    </div>
+
+    <div class="card">
+        <h2>Updates</h2>
+        <div class="about-watchtower">
+            <div class="connection-status">
+                <span class="status-dot {{ 'green' if watchtower_configured else 'red' }}"></span>
+                {% if watchtower_configured %}
+                Watchtower configured (<code>{{ watchtower_url }}</code>)
+                {% else %}
+                Watchtower token missing (set <code>WATCHTOWER_TOKEN_FILE</code> or <code>WATCHTOWER_TOKEN</code>)
+                {% endif %}
+            </div>
+            <div class="about-actions">
+                <form method="post" action="{{ url_for('main.about_check') }}">
+                    <button type="submit" class="btn btn-secondary">Check for updates</button>
+                </form>
+                <form method="post" action="{{ url_for('main.about_update') }}">
+                    <button type="submit" class="btn btn-primary" {% if not watchtower_configured %}disabled title="Configure a Watchtower token first"{% endif %}>Update now</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Releases</h2>
+        {% if releases_checked_at %}
+        <p class="stats">Last checked: {{ releases_checked_at }}</p>
+        {% endif %}
+        {% if releases_error %}
+        <div class="alert alert-error">{{ releases_error }}</div>
+        {% endif %}
+        {% if releases %}
+        <table class="status-table">
+            <thead>
+                <tr>
+                    <th>Release</th>
+                    <th>Published</th>
+                    <th>Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for rel in releases %}
+                <tr>
+                    <td>
+                        {% if rel.html_url %}
+                        <a href="{{ rel.html_url }}" target="_blank" rel="noopener noreferrer">{{ rel.tag_name }}</a>
+                        {% else %}
+                        {{ rel.tag_name }}
+                        {% endif %}
+                        {% if rel.prerelease %}
+                        <span class="status-badge status-unknown">pre-release</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ rel.published_date }}</td>
+                    <td class="release-notes">{{ rel.body_html }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% elif not releases_error %}
+        <p class="no-data">No published releases found.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

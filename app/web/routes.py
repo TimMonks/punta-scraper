@@ -2,10 +2,13 @@ import json
 import logging
 import threading
 import time
+from urllib.parse import urlparse
 
 from flask import (
     Blueprint,
+    abort,
     current_app,
+    flash,
     jsonify,
     redirect,
     render_template,
@@ -16,6 +19,14 @@ from flask import (
 
 from app.digisnow.client import DigiSnowClient
 from app.web.auth import login_required
+from app.web.updates import (
+    REPO_WEB_URL,
+    Releases,
+    build_info,
+    read_watchtower_token,
+    trigger_watchtower,
+    watchtower_url,
+)
 
 log = logging.getLogger(__name__)
 bp = Blueprint("main", __name__)
@@ -35,6 +46,72 @@ def _get_publisher():
 
 def _get_fetcher():
     return current_app.config["CREDENTIAL_FETCHER"]
+
+
+def _get_releases() -> Releases:
+    releases = current_app.config.get("RELEASES")
+    if releases is None:
+        releases = Releases()
+        current_app.config["RELEASES"] = releases
+    return releases
+
+
+def _normalise_origin(scheme: str, netloc: str) -> str:
+    scheme = scheme.lower()
+    netloc = netloc.lower()
+    if (scheme == "http" and netloc.endswith(":80")) or (
+        scheme == "https" and netloc.endswith(":443")
+    ):
+        netloc = netloc.rsplit(":", 1)[0]
+    return f"{scheme}://{netloc}"
+
+
+def _expected_origin() -> str:
+    proto = (
+        (request.headers.get("X-Forwarded-Proto") or request.scheme or "http")
+        .split(",")[0]
+        .strip()
+    )
+    host = (
+        (
+            request.headers.get("X-Forwarded-Host")
+            or request.headers.get("Host")
+            or request.host
+            or ""
+        )
+        .split(",")[0]
+        .strip()
+    )
+    return _normalise_origin(proto, host)
+
+
+def _extract_origin(header_value: str) -> str | None:
+    parsed = urlparse(header_value.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+    return _normalise_origin(parsed.scheme, parsed.netloc)
+
+
+def _is_same_origin() -> bool:
+    sec_fetch_site = (request.headers.get("Sec-Fetch-Site") or "").strip().lower()
+    if sec_fetch_site in ("cross-site", "cross-origin"):
+        return False
+
+    expected = _expected_origin()
+
+    origin = request.headers.get("Origin")
+    if origin is not None:
+        if origin.strip().lower() == "null":
+            return False
+        parsed_origin = _extract_origin(origin)
+        return parsed_origin is not None and parsed_origin == expected
+
+    referer = request.headers.get("Referer")
+    if referer is not None:
+        parsed_referer = _extract_origin(referer)
+        return parsed_referer is not None and parsed_referer == expected
+
+    return False
 
 
 # --- Auth ---
@@ -302,3 +379,47 @@ def health():
         "ha_mqtt_connected": publisher.connected,
         "ha_mqtt_config_error": publisher.config_error,
     })
+
+
+# --- About (owner-only) ---
+
+@bp.route("/about", methods=["GET"])
+@login_required
+def about():
+    info = build_info()
+    releases_state = _get_releases().get(force=False)
+    watchtower_configured = bool(read_watchtower_token())
+    return render_template(
+        "about.html",
+        build_info=info,
+        releases=releases_state["releases"],
+        releases_error=releases_state["error"],
+        releases_checked_at=releases_state["checked_at"],
+        watchtower_configured=watchtower_configured,
+        watchtower_url=watchtower_url(),
+        repo_url=REPO_WEB_URL,
+    )
+
+
+@bp.route("/about/check", methods=["POST"])
+@login_required
+def about_check():
+    if not _is_same_origin():
+        abort(403)
+    result = _get_releases().get(force=True)
+    if result["error"]:
+        flash(f"Could not check releases: {result['error']}", "error")
+    else:
+        count = len(result["releases"])
+        flash(f"Checked GitHub releases ({count} published).", "success")
+    return redirect(url_for("main.about"))
+
+
+@bp.route("/about/update", methods=["POST"])
+@login_required
+def about_update():
+    if not _is_same_origin():
+        abort(403)
+    result = trigger_watchtower()
+    flash(result.message, result.category)
+    return redirect(url_for("main.about"))
