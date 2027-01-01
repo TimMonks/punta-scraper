@@ -28,15 +28,20 @@ If `config.json` cannot be parsed (invalid JSON, not UTF-8, or not a JSON object
 
 ## Image, updates and rollback
 
-The image is built and pushed to `ghcr.io/timmonks/punta-scraper` by `.github/workflows/docker-publish.yml` on **every push to `main`**, but only after the workflow's `test` job (`python -m pytest tests -q`) passes. It carries three tags:
+The image is built and pushed to `ghcr.io/timmonks/punta-scraper` by `.github/workflows/docker-publish.yml` on **every push to `main` and every pushed Git tag**, but only after the workflow's `test` job (`python -m pytest tests -q`) passes. It carries these tags:
 
 | Tag | Moves? | Use |
 |---|---|---|
 | `latest` | Yes, on every push to `main` | The tag Compose tracks by default. |
-| the add-on version from `digisnow-scraper/config.yaml` (for example `1.4.0`) | Yes, re-pushed on every push until the version is bumped | Not a reliable rollback target. |
+| the add-on version from `digisnow-scraper/config.yaml` (for example `1.4.0`) | Yes, re-pushed on every push to `main` until the version is bumped | Not a reliable rollback target. |
+| pushed Git release tag (for example `v1.4.0`) | No (for immutable release tags) | Versioned release tag. |
 | the short commit SHA (7 characters) | No | The rollback and pinning target. |
 
+Each built image stamps `APP_VERSION` and `APP_REVISION` into both container environment variables and OCI image labels (`org.opencontainers.image.source`, `org.opencontainers.image.version`, `org.opencontainers.image.revision`). On tag pushes, `APP_VERSION` is the Git tag name; on `main` pushes, it is `<add-on version>+<short SHA>` (or the short SHA if no add-on version is present) and is never `"latest"`.
+
 The `test` job runs the suite on every pull request to `main` and before every image push, and a failing suite publishes no image. Pull-request runs only test and never push.
+
+**About page and manual updates.** Signed-in owners can open `/about` (also linked in the navigation bar once signed in) to view the running `APP_VERSION` and `APP_REVISION`, browse published GitHub releases with safe escaped release notes, refresh the release list (`POST /about/check`), and optionally trigger a Watchtower HTTP API update (`POST /about/update`). Both POST endpoints require an authenticated session and same-origin verification. Watchtower updates are optional: configure `WATCHTOWER_URL` (default `http://watchtower:8080/v1/update`) and provide the token via `WATCHTOWER_TOKEN_FILE` (default `/run/secrets/watchtower_token`, mounted read-only as needed) or the `WATCHTOWER_TOKEN` environment variable. If no token is configured, `/about` explicitly reports the missing token and refuses to trigger an update.
 
 **Update mode: `auto`.** The service carries `com.centurylinklabs.watchtower.enable=true`, so the host's Watchtower pulls a new `latest` and recreates the container. Every merge to `main` therefore reaches the deployment without a separate release step. This deploy-on-merge channel is a recorded owner exception to the [Bella container policy](https://github.com/TimMonks/homelab-docs/blob/main/services-and-media/bella-container-policy.md#update-mode)'s own-app prerequisite that `latest` moves only on a tested release (table "Owner exception: deploy on merge"). The reason is that no test environment exists. The compensating measures are the CI `test` job on every pull request and before every image push, the `/api/health` health check, rollback by pinning `APP_IMAGE_TAG` to a short-SHA tag (below), and the nightly backup of `config.json` (see [State](#state)). Decision: Tim, 2026-10-18, on [issue #24](https://github.com/TimMonks/punta-scraper/issues/24#issuecomment-6106669866). Review it by 2027-10-18, or earlier if a test environment is added.
 

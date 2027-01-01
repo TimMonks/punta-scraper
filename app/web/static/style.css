@@ -186,6 +186,14 @@ details summary { cursor: pointer; color: var(--primary); font-size: 0.85rem; ma
 .station-panel.hidden { display: none; }
 .station-panel { border-radius: 0 0 8px 8px; margin-top: 0; }
 
+/* About page */
+.about-meta { display: grid; grid-template-columns: 120px 1fr; gap: 0.4rem 1rem; font-size: 0.9rem; }
+.about-meta dt { color: var(--text-muted); font-weight: 600; }
+.about-watchtower { display: flex; flex-direction: column; gap: 0.75rem; }
+.about-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.about-actions .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.release-notes { word-break: break-word; }
+
 @media (max-width: 600px) {
     .settings-grid { grid-template-columns: 1fr; }
     .header-row { flex-direction: column; gap: 0.5rem; align-items: flex-start; }
